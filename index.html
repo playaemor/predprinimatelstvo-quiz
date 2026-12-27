@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Тест по предпринимательству в ИТ — 9 тем</title>
+  <meta name="description" content="Подробный интерактивный тест по всем 9 темам курса «Предпринимательство» с режимом без повторов, экзаменом и статистикой." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="brand" id="btnHome" aria-label="На главную">
+          <span class="brand-badge">ИТ</span>
+          <span class="brand-text">
+            <strong>Предпринимательство</strong>
+            <small id="headerBankMeta">270 вопросов · 9 тем</small>
+          </span>
+        </button>
+
+        <nav class="nav-tabs" aria-label="Разделы">
+          <button type="button" class="nav-tab active" data-view="setup" id="tabSetup">Тест</button>
+          <button type="button" class="nav-tab" data-view="stats" id="tabStats">
+            Статистика
+            <span class="nav-pill" id="statsMasteredPill">0%</span>
+          </button>
+        </nav>
+
+        <button type="button" class="icon-btn" id="btnTheme" title="Переключить тему" aria-label="Переключить тему">
+          <span id="themeIcon">☀️</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- ==================== VIEW: SETUP ==================== -->
+      <section id="viewSetup" class="view active" aria-label="Настройка теста">
+        <div id="resumeBanner" class="resume-banner hidden">
+          <div class="resume-info">
+            <strong>Есть незавершённый тест</strong>
+            <span id="resumeMeta">Отвечено 0 из 20</span>
+          </div>
+          <div class="resume-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnResumeQuiz">Продолжить</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnDiscardQuiz">Отменить</button>
+          </div>
+        </div>
+
+        <div class="hero-strip">
+          <div class="hero-copy">
+            <h1>Тренировка к контрольной</h1>
+            <p>Выбирай нужные темы, количество вопросов и режим проверки. Без подсказок — варианты ответов и вопросы перемешиваются каждый раз.</p>
+          </div>
+          <div class="hero-kpis">
+            <div class="mini-kpi">
+              <span class="mini-kpi-val" id="setupMastered">0</span>
+              <span class="mini-kpi-lbl">Освоено</span>
+            </div>
+            <div class="mini-kpi mini-kpi-warn">
+              <span class="mini-kpi-val" id="setupWrong">0</span>
+              <span class="mini-kpi-lbl">Ошибок</span>
+            </div>
+            <div class="mini-kpi">
+              <span class="mini-kpi-val" id="setupTotal">0</span>
+              <span class="mini-kpi-lbl">Всего в базе</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="setup-grid">
+          <!-- Left: Topics -->
+          <div class="card topics-card">
+            <div class="card-head">
+              <div>
+                <h2>1. Выберите темы</h2>
+                <p class="muted" id="topicsSelectionMeta">Выбрано тем: 9 из 9</p>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnSelectAllTopics">Все</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnDeselectAllTopics">Снять</button>
+              </div>
+            </div>
+            <div class="topics-list" id="topicsList"></div>
+          </div>
+
+          <!-- Right: Settings & Start -->
+          <div class="card settings-card">
+            <div class="card-head">
+              <h2>2. Параметры теста</h2>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label">Количество вопросов</label>
+              <div class="preset-row" id="countPresets">
+                <button type="button" class="chip" data-count="10">10</button>
+                <button type="button" class="chip active" data-count="20">20</button>
+                <button type="button" class="chip" data-count="30">30</button>
+                <button type="button" class="chip" data-count="50">50</button>
+                <button type="button" class="chip" data-count="100">100</button>
+                <button type="button" class="chip" data-count="all">Все</button>
+              </div>
+              <div class="custom-count-row">
+                <label for="inputCustomCount" class="muted">Своё число:</label>
+                <input type="number" id="inputCustomCount" min="1" max="500" value="20" inputmode="numeric" />
+                <span class="pool-badge" id="poolAvailableBadge">Доступно: 270</span>
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label">Типы вопросов</label>
+              <div class="type-filters">
+                <label class="check-pill">
+                  <input type="checkbox" id="chkTypeSingle" checked />
+                  <span>Один ответ</span>
+                </label>
+                <label class="check-pill">
+                  <input type="checkbox" id="chkTypeMulti" checked />
+                  <span>Несколько ответов</span>
+                </label>
+                <label class="check-pill">
+                  <input type="checkbox" id="chkTypeCalc" checked />
+                  <span>Задачи</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label">Показ правильности ответа</label>
+              <div class="segmented" role="radiogroup" aria-label="Режим показа ошибок">
+                <label class="seg-option">
+                  <input type="radio" name="feedbackMode" value="immediate" checked />
+                  <span>
+                    <strong>Сразу после ответа</strong>
+                    <small>Показать ошибку и пояснение</small>
+                  </span>
+                </label>
+                <label class="seg-option">
+                  <input type="radio" name="feedbackMode" value="end" />
+                  <span>
+                    <strong>Только в конце</strong>
+                    <small>Режим экзамена без разбора по ходу</small>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <label class="toggle-row" for="chkNoRepeats">
+                <span class="toggle-copy">
+                  <strong>Режим без повторов</strong>
+                  <small>Правильно отвеченные вопросы больше не попадаются; ошибочные и новые возвращаются в следующих запусках</small>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="chkNoRepeats" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div id="setupAlert" class="alert-box hidden"></div>
+
+            <div class="start-actions">
+              <button type="button" class="btn btn-primary btn-lg btn-block" id="btnStartQuiz">
+                Начать тест
+              </button>
+              <button type="button" class="btn btn-warn btn-block hidden" id="btnDrillMistakes">
+                Отработать ошибки (<span id="drillMistakesCount">0</span>)
+              </button>
+            </div>
+
+            <div class="reset-footer">
+              <button type="button" class="btn btn-danger-ghost btn-sm" id="btnResetAllFromSetup">
+                Сбросить весь прогресс и статистику
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: QUIZ ==================== -->
+      <section id="viewQuiz" class="view" aria-label="Прохождение теста">
+        <div class="quiz-header">
+          <div class="quiz-top-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnExitQuiz">← Выйти</button>
+            <div class="quiz-meta-pills">
+              <span class="meta-pill" id="quizCounter">1 / 20</span>
+              <span class="meta-pill meta-pill-mode" id="quizModeBadge">Сразу</span>
+              <span class="meta-pill meta-pill-score hidden" id="quizLiveScore">✓ 0 · ✕ 0</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="quizProgressFill"></div>
+          </div>
+        </div>
+
+        <article class="card question-card">
+          <div class="question-tags">
+            <span class="topic-tag" id="questionTopicTag">Тема 1</span>
+            <span class="type-tag" id="questionTypeTag">Один вариант</span>
+          </div>
+
+          <h2 class="question-text" id="questionText">Текст вопроса</h2>
+
+          <div class="options-list" id="optionsList" role="group" aria-label="Варианты ответа"></div>
+
+          <div id="feedbackBox" class="feedback-box hidden" aria-live="polite">
+            <div class="feedback-title" id="feedbackTitle"></div>
+            <p class="feedback-explain" id="feedbackExplain"></p>
+          </div>
+        </article>
+
+        <div class="quiz-action-bar">
+          <div class="quiz-action-inner">
+            <span class="kbd-hint">Клавиши 1–5 и Enter</span>
+            <div class="quiz-action-buttons">
+              <button type="button" class="btn btn-primary btn-lg" id="btnSubmitAnswer" disabled>Ответить</button>
+              <button type="button" class="btn btn-primary btn-lg hidden" id="btnNextQuestion">Далее →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: RESULTS ==================== -->
+      <section id="viewResults" class="view" aria-label="Результаты теста">
+        <div class="card results-hero">
+          <div class="score-ring" id="resultsRing">
+            <span class="score-pct" id="resultsPct">0%</span>
+            <small class="score-frac" id="resultsFrac">0 / 0</small>
+          </div>
+          <div class="results-summary">
+            <h2 id="resultsHeadline">Тест завершён</h2>
+            <p class="muted" id="resultsMeta"></p>
+            <div class="results-actions">
+              <button type="button" class="btn btn-primary" id="btnNewSameSettings">Ещё раз с теми же темами</button>
+              <button type="button" class="btn btn-warn hidden" id="btnRetryWrongRun">Разобрать ошибки этого теста</button>
+              <button type="button" class="btn btn-ghost" id="btnResultsToSetup">К настройкам</button>
+              <button type="button" class="btn btn-ghost" id="btnResultsToStats">В статистику</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Итоги по темам в этом тесте</h3>
+          </div>
+          <div id="resultsTopicBreakdown" class="topic-breakdown"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Разбор всех вопросов</h3>
+              <p class="muted">Сравнение ваших ответов с правильными и пояснения по лекциям</p>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="chip active" data-review-filter="all" id="btnReviewAll">Все</button>
+              <button type="button" class="chip" data-review-filter="wrong" id="btnReviewWrong">Только ошибки</button>
+            </div>
+          </div>
+          <div id="resultsReviewList" class="review-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: STATS ==================== -->
+      <section id="viewStats" class="view" aria-label="Статистика">
+        <div class="stats-head">
+          <div>
+            <h1>Статистика подготовки</h1>
+            <p class="muted">Все данные сохраняются локально в браузере вашего устройства</p>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-warn btn-sm hidden" id="btnStatsDrillMistakes">Отработать ошибки</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="btnResetAllStats">Сбросить всё</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="kpi-label">Освоено (без повторов)</span>
+            <strong class="kpi-value" id="kpiMastered">0 / 270</strong>
+            <div class="progress-track sm"><div class="progress-fill" id="kpiMasteredBar"></div></div>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Общая точность</span>
+            <strong class="kpi-value" id="kpiAccuracy">—</strong>
+            <small class="muted" id="kpiAttemptsMeta">0 ответов</small>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Требуют повторения (ошибки)</span>
+            <strong class="kpi-value text-danger" id="kpiWrong">0</strong>
+            <small class="muted">Попадутся снова в режиме без повторов</small>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Ещё не попадались</span>
+            <strong class="kpi-value" id="kpiUnseen">270</strong>
+            <small class="muted" id="kpiSessionsMeta">Пройдено тестов: 0</small>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Прогресс по темам</h2>
+            <p class="muted">Можно сбросить статистику отдельной темы</p>
+          </div>
+          <div id="statsByTopic" class="stats-topic-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>История пройденных тестов</h2>
+          </div>
+          <div id="statsHistoryList" class="history-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Журнал всех вопросов</h2>
+              <p class="muted" id="journalCountMeta">Показано 0 вопросов</p>
+            </div>
+          </div>
+          <div class="journal-filters">
+            <select id="filterJournalTopic" aria-label="Фильтр по теме"></select>
+            <select id="filterJournalStatus" aria-label="Фильтр по статусу">
+              <option value="all">Все статусы</option>
+              <option value="wrong">С ошибками</option>
+              <option value="mastered">Освоенные</option>
+              <option value="unseen">Не попадались</option>
+            </select>
+            <input type="search" id="filterJournalSearch" placeholder="Поиск по тексту вопроса..." aria-label="Поиск вопроса" />
+          </div>
+          <div id="statsQuestionJournal" class="journal-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h3 id="modalTitle">Подтвердите действие</h3>
+      <p id="modalMessage" class="muted"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="btnModalCancel">Отмена</button>
+        <button type="button" class="btn btn-danger" id="btnModalConfirm">Сбросить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Question banks (loaded via classic scripts so site works both on GitHub Pages and file://) -->
+  <script src="data/topics.js"></script>
+  <script src="data/q01.js"></script>
+  <script src="data/q02.js"></script>
+  <script src="data/q03.js"></script>
+  <script src="data/q04.js"></script>
+  <script src="data/q05.js"></script>
+  <script src="data/q06.js"></script>
+  <script src="data/q07.js"></script>
+  <script src="data/q08.js"></script>
+  <script src="data/q09.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
