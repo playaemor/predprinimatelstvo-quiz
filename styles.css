@@ -1387,13 +1387,13 @@ button, input, select {
     padding: 8px 12px;
   }
 
-  .brand-text small {
+  .brand-text {
     display: none;
   }
 
   .nav-tab {
-    padding: 7px 10px;
-    font-size: 0.83rem;
+    padding: 7px 11px;
+    font-size: 0.85rem;
   }
 
   .main-content {
