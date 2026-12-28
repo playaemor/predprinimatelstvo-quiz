@@ -2,11 +2,10 @@
   "use strict";
 
   const OKR_STORAGE_KEY = "predpr_it_okr_state_v1";
-  const OKR_AI_KEY_STORAGE = "predpr_it_okr_ai_cfg_v1";
+  const OKR_AI_KEY_STORAGE = "predpr_it_okr_ai_cfg_v2";
 
-  // Если вы развернёте Cloudflare Worker (worker/deepseek-okr-proxy.js),
-  // вставьте его URL сюда — тогда у всех друзей ИИ-проверка заработает автоматически без ввода ключа!
-  const DEFAULT_AI_PROXY_URL = "";
+  // Готовый Cloudflare Worker прокси (ключ хранится безопасно в секретах Cloudflare)
+  const DEFAULT_AI_PROXY_URL = "https://okr-grader.morozikoksana070.workers.dev";
   const DEFAULT_AI_BASE_URL = "https://api.aiai.by/v1/chat/completions";
   const DEFAULT_AI_MODEL = "deepseek-chat";
 
