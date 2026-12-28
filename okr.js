@@ -10,16 +10,40 @@
   function loadOkrState() {
     try {
       const raw = localStorage.getItem(OKR_STORAGE_KEY);
-      if (!raw) return { timerMinutes: 0, theoryChoice: "random", active: null, history: [] };
+      if (!raw) {
+        return {
+          timerMinutes: 0,
+          theoryChoice: "random",
+          noRepeats: false,
+          masteredTheoryIds: [],
+          masteredTestIds: [],
+          masteredTaskIds: [],
+          active: null,
+          history: []
+        };
+      }
       const parsed = JSON.parse(raw);
       return {
         timerMinutes: Number(parsed.timerMinutes) || 0,
         theoryChoice: parsed.theoryChoice || "random",
+        noRepeats: Boolean(parsed.noRepeats),
+        masteredTheoryIds: Array.isArray(parsed.masteredTheoryIds) ? parsed.masteredTheoryIds : [],
+        masteredTestIds: Array.isArray(parsed.masteredTestIds) ? parsed.masteredTestIds : [],
+        masteredTaskIds: Array.isArray(parsed.masteredTaskIds) ? parsed.masteredTaskIds : [],
         active: parsed.active || null,
         history: Array.isArray(parsed.history) ? parsed.history : []
       };
     } catch {
-      return { timerMinutes: 0, theoryChoice: "random", active: null, history: [] };
+      return {
+        timerMinutes: 0,
+        theoryChoice: "random",
+        noRepeats: false,
+        masteredTheoryIds: [],
+        masteredTestIds: [],
+        masteredTaskIds: [],
+        active: null,
+        history: []
+      };
     }
   }
 
@@ -98,6 +122,10 @@
 
     okrTheorySelect: document.getElementById("okrTheorySelect"),
     okrTimerPresets: document.getElementById("okrTimerPresets"),
+    chkOkrNoRepeats: document.getElementById("chkOkrNoRepeats"),
+    okrNoRepeatsMeta: document.getElementById("okrNoRepeatsMeta"),
+    okrResetRepeatsRow: document.getElementById("okrResetRepeatsRow"),
+    btnResetOkrRepeats: document.getElementById("btnResetOkrRepeats"),
     btnStartOkr: document.getElementById("btnStartOkr"),
     okrHistoryMeta: document.getElementById("okrHistoryMeta"),
     btnClearOkrHistory: document.getElementById("btnClearOkrHistory"),
@@ -200,6 +228,26 @@
       btn.classList.toggle("active", Number(btn.dataset.timer) === Number(okrState.timerMinutes || 0));
     });
 
+    const allQs = (window.QuizApp && window.QuizApp.getAllQuestions()) || [];
+    const totalTests = allQs.filter((q) => q.type === "single" || q.type === "multi").length;
+    const remTheory = Math.max(0, THEORY_BANK.length - okrState.masteredTheoryIds.length);
+    const remTests = Math.max(0, totalTests - okrState.masteredTestIds.length);
+    const remTasks = Math.max(0, TASK_BANK.length - okrState.masteredTaskIds.length);
+    const hasAnyMastered =
+      okrState.masteredTheoryIds.length > 0 ||
+      okrState.masteredTestIds.length > 0 ||
+      okrState.masteredTaskIds.length > 0;
+
+    if (el.chkOkrNoRepeats) el.chkOkrNoRepeats.checked = Boolean(okrState.noRepeats);
+    if (el.okrNoRepeatsMeta) {
+      el.okrNoRepeatsMeta.textContent = okrState.noRepeats
+        ? `Осталось не освоенных: теория ${remTheory}/${THEORY_BANK.length} · тест ${remTests}/${totalTests} · задачи ${remTasks}/${TASK_BANK.length}`
+        : "Успешно сданные вопросы теории (≥2 б.), теста и задачи (≥1,5 б.) больше не повторяются; ошибочные возвращаются";
+    }
+    if (el.okrResetRepeatsRow) {
+      el.okrResetRepeatsRow.classList.toggle("hidden", !hasAnyMastered);
+    }
+
     if (okrState.active) {
       const answeredTests = okrState.active.tests.filter((t) => t.selectedIndices.length > 0).length;
       const w = countWords(okrState.active.theoryAnswer);
@@ -218,13 +266,17 @@
       el.okrHistoryList.innerHTML = okrState.history
         .map((h) => {
           const pillCls = h.grade >= 8 ? "ok" : h.grade >= 5 ? "unseen" : "err";
+          const canOpen = Boolean(h.snapshot);
           return `
             <div class="history-row">
               <div>
-                <strong>${escapeHtml(formatDate(h.finishedAt))}${h.gradedByAi ? " · 🤖 DeepSeek" : ""}</strong>
+                <strong>${escapeHtml(formatDate(h.finishedAt))}</strong>
                 <div class="muted">Теория №${h.theoryNum}: ${h.theoryPts.toFixed(1)}/3 · Тест: ${h.testPts.toFixed(1)}/3 · Задачи: ${h.tasksPts.toFixed(1)}/4 · ${escapeHtml(formatDuration(h.durationMs))}</div>
               </div>
-              <span class="status-pill ${pillCls}">Оценка: ${h.grade} / 10</span>
+              <div class="btn-group">
+                <span class="status-pill ${pillCls}">Оценка: ${h.grade} / 10</span>
+                ${canOpen ? `<button type="button" class="btn btn-ghost btn-sm" data-open-okr-id="${escapeHtml(h.id)}">Разбор →</button>` : ""}
+              </div>
             </div>
           `;
         })
@@ -254,28 +306,52 @@
     };
   }
 
-  function pickTwoDistinctTasks() {
-    const shuffled = shuffle(TASK_BANK);
-    if (shuffled.length < 2) return shuffled;
-    const first = shuffled[0];
-    const diff = shuffled.find((t) => t.id !== first.id && t.tag !== first.tag);
-    return [first, diff || shuffled[1]];
+  function pickTwoDistinctTasks(noRepeats) {
+    const masteredSet = new Set(okrState.masteredTaskIds || []);
+    let primary = noRepeats ? TASK_BANK.filter((t) => !masteredSet.has(t.id)) : TASK_BANK.slice();
+    let fallback = noRepeats ? TASK_BANK.filter((t) => masteredSet.has(t.id)) : [];
+    primary = shuffle(primary);
+    fallback = shuffle(fallback);
+    const ordered = primary.concat(fallback);
+    if (ordered.length < 2) return ordered;
+    const first = ordered[0];
+    // Prefer second task from primary pool with different tag, then any primary, then fallback
+    const diffPrimary = primary.find((t) => t.id !== first.id && t.tag !== first.tag);
+    if (diffPrimary) return [first, diffPrimary];
+    const anyPrimary = primary.find((t) => t.id !== first.id);
+    if (anyPrimary) return [first, anyPrimary];
+    const diffAny = ordered.find((t) => t.id !== first.id && t.tag !== first.tag);
+    return [first, diffAny || ordered[1]];
   }
 
   function startNewOkrVariant() {
     if (el.okrTheoryRefCard) el.okrTheoryRefCard.open = false;
+    const noRepeats = Boolean(okrState.noRepeats);
+
     let chosenTheory;
     if (okrState.theoryChoice && okrState.theoryChoice !== "random") {
       chosenTheory = THEORY_BANK.find((t) => t.id === okrState.theoryChoice) || THEORY_BANK[0];
     } else {
-      chosenTheory = THEORY_BANK[Math.floor(Math.random() * THEORY_BANK.length)];
+      const mSet = new Set(okrState.masteredTheoryIds || []);
+      const availTheory = noRepeats ? THEORY_BANK.filter((t) => !mSet.has(t.id)) : THEORY_BANK;
+      const poolT = availTheory.length > 0 ? availTheory : THEORY_BANK;
+      chosenTheory = poolT[Math.floor(Math.random() * poolT.length)];
     }
 
     const allQs = (window.QuizApp && window.QuizApp.getAllQuestions()) || [];
     const theoryPool = allQs.filter((q) => q.type === "single" || q.type === "multi");
-    const chosenTests = shuffle(theoryPool).slice(0, 6).map(buildTestItem);
+    let chosenTestsRaw;
+    if (noRepeats) {
+      const mTestSet = new Set(okrState.masteredTestIds || []);
+      const fresh = shuffle(theoryPool.filter((q) => !mTestSet.has(q.id)));
+      const rest = shuffle(theoryPool.filter((q) => mTestSet.has(q.id)));
+      chosenTestsRaw = fresh.concat(rest).slice(0, 6);
+    } else {
+      chosenTestsRaw = shuffle(theoryPool).slice(0, 6);
+    }
+    const chosenTests = chosenTestsRaw.map(buildTestItem);
 
-    const chosenTasks = pickTwoDistinctTasks().map((task) => ({
+    const chosenTasks = pickTwoDistinctTasks(noRepeats).map((task) => ({
       id: task.id,
       tag: task.tag,
       title: task.title,
@@ -722,6 +798,26 @@
       grade
     };
 
+    // Update OKR no-repeats mastery pools (good answers excluded next time, weak/wrong stay in pool)
+    const mTheory = new Set(okrState.masteredTheoryIds || []);
+    if (theoryPts >= 2.0) mTheory.add(theoryObj.id);
+    else mTheory.delete(theoryObj.id);
+    okrState.masteredTheoryIds = Array.from(mTheory);
+
+    const mTests = new Set(okrState.masteredTestIds || []);
+    testEvals.forEach((it) => {
+      if (it.isCorrect) mTests.add(it.id);
+      else mTests.delete(it.id);
+    });
+    okrState.masteredTestIds = Array.from(mTests);
+
+    const mTasks = new Set(okrState.masteredTaskIds || []);
+    taskEvals.forEach((t) => {
+      if (t.taskPts >= 1.5) mTasks.add(t.id);
+      else mTasks.delete(t.id);
+    });
+    okrState.masteredTaskIds = Array.from(mTasks);
+
     okrState.history.unshift({
       id: historyId,
       finishedAt: lastOkrResult.finishedAt,
@@ -732,9 +828,10 @@
       testPts,
       tasksPts,
       totalPts,
-      grade
+      grade,
+      snapshot: JSON.parse(JSON.stringify(lastOkrResult))
     });
-    if (okrState.history.length > 30) okrState.history.length = 30;
+    if (okrState.history.length > 20) okrState.history.length = 20;
 
     okrState.active = null;
     isGradingNow = false;
@@ -744,7 +841,6 @@
 
   function recalcResultAfterRubricToggle() {
     if (!lastOkrResult) return;
-    // If user manually edits rubric checkboxes, switch from AI numeric override to rubric calculation
     lastOkrResult.theoryEval.aiScoreOverride = null;
     lastOkrResult.theoryPts = calcTheoryPoints(lastOkrResult.theoryEval);
     lastOkrResult.totalPts = Math.min(
@@ -753,11 +849,18 @@
     );
     lastOkrResult.grade = Math.max(1, Math.min(10, Math.round(lastOkrResult.totalPts)));
 
+    // Sync mastery status for this theory question
+    const mTheory = new Set(okrState.masteredTheoryIds || []);
+    if (lastOkrResult.theoryPts >= 2.0) mTheory.add(lastOkrResult.theoryEval.theory.id);
+    else mTheory.delete(lastOkrResult.theoryEval.theory.id);
+    okrState.masteredTheoryIds = Array.from(mTheory);
+
     const hist = okrState.history.find((h) => h.id === lastOkrResult.id);
     if (hist) {
       hist.theoryPts = lastOkrResult.theoryPts;
       hist.totalPts = lastOkrResult.totalPts;
       hist.grade = lastOkrResult.grade;
+      hist.snapshot = JSON.parse(JSON.stringify(lastOkrResult));
       saveOkrState();
     }
     renderResultScoresOnly();
@@ -778,7 +881,7 @@
     else if (r.grade >= 4) el.okrResultHeadline.textContent = "Зачёт, но есть пробелы";
     else el.okrResultHeadline.textContent = "Нужно подтянуть теорию и задачи";
 
-    const modeTag = r.gradedByAi ? "Проверка завершена" : "Базовая проверка";
+    const modeTag = r.finishedAt ? formatDate(r.finishedAt) : "Проверка завершена";
     el.okrResultBreakdown.textContent =
       `${modeTag} · Теория: ${r.theoryPts.toFixed(1)} / 3 · Тест: ${r.testPts.toFixed(1)} / 3 (${r.testCorrectCount}/6) · Задачи: ${r.tasksPts.toFixed(1)} / 4 · Время: ${formatDuration(r.durationMs)}`;
     el.okrResTheoryScore.textContent = `${r.theoryPts.toFixed(1)} / 3 б.`;
@@ -916,6 +1019,47 @@
     okrState.timerMinutes = Number(btn.dataset.timer) || 0;
     saveOkrState();
     renderIntro();
+  });
+
+  if (el.chkOkrNoRepeats) {
+    el.chkOkrNoRepeats.addEventListener("change", () => {
+      okrState.noRepeats = el.chkOkrNoRepeats.checked;
+      saveOkrState();
+      renderIntro();
+    });
+  }
+
+  if (el.btnResetOkrRepeats) {
+    el.btnResetOkrRepeats.addEventListener("click", () => {
+      const openModal = window.QuizApp && window.QuizApp.openConfirmModal;
+      const doReset = () => {
+        okrState.masteredTheoryIds = [];
+        okrState.masteredTestIds = [];
+        okrState.masteredTaskIds = [];
+        saveOkrState();
+        renderIntro();
+      };
+      if (openModal) {
+        openModal(
+          "Сбросить освоенные вопросы ОКР?",
+          "Все 10 вопросов теории, тестовые вопросы и 20 задач снова начнут выпадать в режиме «Без повторов в ОКР».",
+          "Сбросить",
+          doReset
+        );
+      } else {
+        doReset();
+      }
+    });
+  }
+
+  el.okrHistoryList.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-open-okr-id]");
+    if (!btn) return;
+    const id = btn.dataset.openOkrId;
+    const entry = okrState.history.find((h) => h.id === id);
+    if (!entry || !entry.snapshot) return;
+    lastOkrResult = JSON.parse(JSON.stringify(entry.snapshot));
+    showOkrSubView("result");
   });
 
   el.btnStartOkr.addEventListener("click", startNewOkrVariant);
