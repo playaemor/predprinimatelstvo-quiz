@@ -1,15 +1,11 @@
 /**
- * Cloudflare Worker: безопасный прокси для проверки ОКР через aiai.by (deepseek-chat).
+ * Cloudflare Worker: прокси проверки ОКР через aiai.by + статистика токенов + админка + пароль доступа.
  *
- * Защита и анти-галлюцинации:
- * 1) Хранит AIAI_API_KEY в секретах Cloudflare (ключ никогда не попадает на GitHub).
- * 2) Принимает запросы только с ALLOWED_ORIGINS (https://playaemor.github.io).
- * 3) Жёсткий системный промпт + XML-изоляция + strict JSON защищают от промпт-инъекций.
- * 4) Анти-галлюцинации:
- *    - итоговые числа задач (result_ok) перепроверяются строгой математикой в JS (±0,5% или ±0,05);
- *    - объём ответа по теории (анти-отписка < 25 слов) принудительно ограничивается кодом воркера;
- *    - в каждый запрос уходит только эталон 1 вопроса и 2 задач (никакой памяти прошлых сессий).
- * 5) Ограничение длины ввода и rate-limit (25 проверок / 10 мин с одного IP).
+ * Настройка в Cloudflare Dashboard (Settings -> Variables and Secrets & Bindings):
+ * 1. Secret: AIAI_API_KEY   — ваш ключ от aiai.by
+ * 2. Secret: ADMIN_SECRET   — ваш личный пароль для входа в admin.html
+ * 3. Variable (опционально): AI_MODEL = deepseek-v4-flash (по умолчанию deepseek-chat)
+ * 4. Binding -> KV Namespace: имя переменной OKR_KV (для постоянного хранения логов и настроек пароля)
  */
 
 const ALLOWED_ORIGINS = [
@@ -17,6 +13,16 @@ const ALLOWED_ORIGINS = [
   "http://localhost:8080",
   "http://127.0.0.1:8080"
 ];
+
+// Тарифы aiai.by (BYN за 1 млн токенов) для расчёта ориентировочного расхода в админке
+const MODEL_PRICING_BYN = {
+  "deepseek-v4-flash": { in: 0.473, out: 0.962 },
+  "deepseek-v4.1-flash": { in: 0.906, out: 3.42 },
+  "deepseek-chat": { in: 1.11, out: 4.42 },
+  "deepseek-v3.2": { in: 1.2, out: 2.32 },
+  "deepseek-v3.2-exp": { in: 1.16, out: 1.76 },
+  "default": { in: 1.11, out: 4.42 }
+};
 
 const SYSTEM_PROMPT = `Ты — строгий, но справедливый преподаватель курса «Предпринимательство в ИТ» (Республика Беларусь, 2026).
 Твоя ЕДИНСТВЕННАЯ задача — оценить ответ студента на ОКР (Часть 1: теория и Часть 3: 2 задачи) и вернуть СТРОГО валидный JSON.
@@ -34,6 +40,17 @@ const SYSTEM_PROMPT = `Ты — строгий, но справедливый п
 {"theory":{"injection_detected":false,"score":0.0,"rubric_hits":[true,false,true,true,false],"comment":"..."},"tasks":[{"task_index":0,"steps":[{"step_index":0,"formula_ok":true,"subst_ok":true,"result_ok":true,"comment":"..."}]}]}`;
 
 const ipHits = new Map();
+// Fallback in-memory storage if OKR_KV binding is not yet attached
+let memSettings = { passwordEnabled: false, accessPassword: "", aiPaused: false };
+let memStats = {
+  totalRequests: 0,
+  totalPromptTokens: 0,
+  totalCompletionTokens: 0,
+  totalCostByn: 0,
+  injections: 0,
+  byUser: {},
+  recent: []
+};
 
 function isRateLimited(ip) {
   const now = Date.now();
@@ -49,8 +66,8 @@ function corsHeaders(origin) {
   const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
     "Access-Control-Allow-Origin": allowed,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Access-Password, X-Admin-Secret",
     "Content-Type": "application/json; charset=utf-8"
   };
 }
@@ -71,19 +88,222 @@ function parseNum(str) {
   return Number.isFinite(num) ? num : null;
 }
 
+function parseDevice(ua) {
+  const s = String(ua || "");
+  if (/iphone/i.test(s)) return "iPhone";
+  if (/ipad/i.test(s)) return "iPad";
+  if (/android/i.test(s)) return "Android";
+  if (/windows/i.test(s)) return "Windows";
+  if (/macintosh|mac os/i.test(s)) return "macOS";
+  if (/linux/i.test(s)) return "Linux";
+  return "Другое";
+}
+
+function estimateCostByn(model, promptTok, completionTok) {
+  const rates = MODEL_PRICING_BYN[model] || MODEL_PRICING_BYN.default;
+  return (promptTok / 1e6) * rates.in + (completionTok / 1e6) * rates.out;
+}
+
+async function getSettings(env) {
+  if (env.OKR_KV) {
+    const raw = await env.OKR_KV.get("settings");
+    if (raw) {
+      try {
+        return { passwordEnabled: false, accessPassword: "", aiPaused: false, ...JSON.parse(raw) };
+      } catch {}
+    }
+  }
+  return memSettings;
+}
+
+async function saveSettings(env, next) {
+  memSettings = {
+    passwordEnabled: Boolean(next.passwordEnabled),
+    accessPassword: String(next.accessPassword || "").trim().slice(0, 64),
+    aiPaused: Boolean(next.aiPaused)
+  };
+  if (env.OKR_KV) {
+    await env.OKR_KV.put("settings", JSON.stringify(memSettings));
+  }
+  return memSettings;
+}
+
+async function getStats(env) {
+  if (env.OKR_KV) {
+    const raw = await env.OKR_KV.get("stats");
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        return {
+          totalRequests: 0,
+          totalPromptTokens: 0,
+          totalCompletionTokens: 0,
+          totalCostByn: 0,
+          injections: 0,
+          byUser: {},
+          recent: [],
+          ...parsed
+        };
+      } catch {}
+    }
+  }
+  return memStats;
+}
+
+async function recordUsage(env, entry) {
+  const st = await getStats(env);
+  st.totalRequests += 1;
+  st.totalPromptTokens += entry.promptTokens;
+  st.totalCompletionTokens += entry.completionTokens;
+  st.totalCostByn = Math.round((st.totalCostByn + entry.costByn) * 100000) / 100000;
+  if (entry.injection) st.injections += 1;
+
+  const userKey = `${entry.ip} | ${entry.clientId || "anon"}`;
+  const prev = st.byUser[userKey] || {
+    ip: entry.ip,
+    clientId: entry.clientId || "anon",
+    name: entry.name || "Без имени",
+    location: entry.location,
+    device: entry.device,
+    requests: 0,
+    tokens: 0,
+    costByn: 0,
+    injections: 0,
+    lastAt: entry.at
+  };
+  prev.requests += 1;
+  prev.tokens += entry.totalTokens;
+  prev.costByn = Math.round((prev.costByn + entry.costByn) * 100000) / 100000;
+  if (entry.injection) prev.injections += 1;
+  if (entry.name && entry.name !== "Без имени") prev.name = entry.name;
+  prev.location = entry.location || prev.location;
+  prev.device = entry.device || prev.device;
+  prev.lastAt = entry.at;
+  st.byUser[userKey] = prev;
+
+  // Keep user map bounded to 200 most recent entries
+  const keys = Object.keys(st.byUser);
+  if (keys.length > 200) {
+    keys.sort((a, b) => (st.byUser[b].lastAt || "").localeCompare(st.byUser[a].lastAt || ""));
+    keys.slice(200).forEach((k) => delete st.byUser[k]);
+  }
+
+  st.recent.unshift(entry);
+  if (st.recent.length > 100) st.recent.length = 100;
+
+  memStats = st;
+  if (env.OKR_KV) {
+    await env.OKR_KV.put("stats", JSON.stringify(st));
+  }
+}
+
+function verifyAdmin(request, env) {
+  if (!env.ADMIN_SECRET) return { ok: false, status: 500, error: "ADMIN_SECRET не задан в настройках Worker" };
+  const sent = request.headers.get("X-Admin-Secret") || "";
+  if (!sent || sent !== env.ADMIN_SECRET) {
+    return { ok: false, status: 401, error: "Неверный пароль администратора" };
+  }
+  return { ok: true };
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     const headers = corsHeaders(origin);
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers });
     }
-    if (request.method !== "POST") {
-      return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers });
-    }
     if (origin && !ALLOWED_ORIGINS.includes(origin)) {
       return new Response(JSON.stringify({ error: "Forbidden origin" }), { status: 403, headers });
+    }
+
+    // 1. Public config endpoint (tells site if password gate is active — NEVER exposes password)
+    if (request.method === "GET" && path === "/config") {
+      const cfg = await getSettings(env);
+      return new Response(
+        JSON.stringify({
+          passwordRequired: Boolean(cfg.passwordEnabled && cfg.accessPassword),
+          aiPaused: Boolean(cfg.aiPaused)
+        }),
+        { status: 200, headers }
+      );
+    }
+
+    // 2. Public password verification endpoint (for unlocking OKR before starting)
+    if (request.method === "POST" && path === "/verify-password") {
+      const cfg = await getSettings(env);
+      if (!cfg.passwordEnabled || !cfg.accessPassword) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+      }
+      const sent = (request.headers.get("X-Access-Password") || "").trim();
+      if (sent === cfg.accessPassword) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+      }
+      return new Response(JSON.stringify({ ok: false, error: "Неверный пароль доступа" }), { status: 401, headers });
+    }
+
+    // 3. Admin endpoints (protected by ADMIN_SECRET)
+    if (path === "/admin/stats" && request.method === "GET") {
+      const auth = verifyAdmin(request, env);
+      if (!auth.ok) return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers });
+      const [stats, settings] = await Promise.all([getStats(env), getSettings(env)]);
+      return new Response(
+        JSON.stringify({
+          kvConnected: Boolean(env.OKR_KV),
+          model: env.AI_MODEL || "deepseek-chat",
+          settings,
+          stats
+        }),
+        { status: 200, headers }
+      );
+    }
+
+    if (path === "/admin/settings" && request.method === "POST") {
+      const auth = verifyAdmin(request, env);
+      if (!auth.ok) return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers });
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400, headers });
+      }
+      const saved = await saveSettings(env, body || {});
+      return new Response(JSON.stringify({ ok: true, settings: saved }), { status: 200, headers });
+    }
+
+    if (path === "/admin/clear" && request.method === "POST") {
+      const auth = verifyAdmin(request, env);
+      if (!auth.ok) return new Response(JSON.stringify({ error: auth.error }), { status: auth.status, headers });
+      memStats = {
+        totalRequests: 0,
+        totalPromptTokens: 0,
+        totalCompletionTokens: 0,
+        totalCostByn: 0,
+        injections: 0,
+        byUser: {},
+        recent: []
+      };
+      if (env.OKR_KV) await env.OKR_KV.put("stats", JSON.stringify(memStats));
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+    }
+
+    // 4. Main OKR Grading endpoint (POST /)
+    if (request.method !== "POST" || path !== "/") {
+      return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers });
+    }
+
+    const cfg = await getSettings(env);
+    if (cfg.aiPaused) {
+      return new Response(JSON.stringify({ error: "Проверка временно приостановлена администратором." }), { status: 503, headers });
+    }
+    if (cfg.passwordEnabled && cfg.accessPassword) {
+      const sentPass = (request.headers.get("X-Access-Password") || "").trim();
+      if (sentPass !== cfg.accessPassword) {
+        return new Response(JSON.stringify({ error: "Неверный или отсутствующий пароль доступа к ОКР" }), { status: 401, headers });
+      }
     }
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -105,6 +325,7 @@ export default {
 
     const th = body && body.theory ? body.theory : null;
     const tasks = body && Array.isArray(body.tasks) ? body.tasks.slice(0, 2) : [];
+    const meta = body && body.meta ? body.meta : {};
     if (!th || !th.q) {
       return new Response(JSON.stringify({ error: "Missing theory payload" }), { status: 400, headers });
     }
@@ -175,8 +396,7 @@ export default {
       return new Response(JSON.stringify({ error: "Invalid JSON from AI" }), { status: 502, headers });
     }
 
-    // === АНТИ-ГАЛЛЮЦИНАЦИОННАЯ ПОСТ-ПРОВЕРКА НА СЕРВЕРЕ ===
-    // 1. Контроль объёма теории (нельзя получить высокий балл за 1 строчку)
+    // Анти-галлюцинационная пост-проверка
     if (parsed && parsed.theory) {
       let sc = Number(parsed.theory.score);
       if (!Number.isFinite(sc)) sc = 0;
@@ -191,7 +411,6 @@ export default {
       parsed.theory.score = Math.round(sc * 100) / 100;
     }
 
-    // 2. Строгая математическая проверка числового результата в задачах (исключает ошибки счёта ИИ)
     if (parsed && Array.isArray(parsed.tasks)) {
       parsed.tasks.forEach((aiTask) => {
         const tIdx = Number(aiTask.task_index);
@@ -209,7 +428,6 @@ export default {
           } else {
             aiStep.result_ok = false;
           }
-          // Если поле формулы пустое — формула и подстановка не могут быть засчитаны
           if (!String(origStep.userFormula || "").trim()) {
             aiStep.formula_ok = false;
             aiStep.subst_ok = false;
@@ -218,15 +436,29 @@ export default {
       });
     }
 
-    console.log(
-      JSON.stringify({
-        event: "okr_graded",
-        model,
-        theoryWords,
-        injection: Boolean(parsed?.theory?.injection_detected),
-        tokens: dsJson?.usage?.total_tokens || 0
-      })
-    );
+    const promptTokens = Number(dsJson?.usage?.prompt_tokens) || 0;
+    const completionTokens = Number(dsJson?.usage?.completion_tokens) || 0;
+    const totalTokens = Number(dsJson?.usage?.total_tokens) || promptTokens + completionTokens;
+    const costByn = estimateCostByn(model, promptTokens, completionTokens);
+    const cf = request.cf || {};
+    const location = [cf.country, cf.city].filter(Boolean).join(", ") || "—";
+
+    await recordUsage(env, {
+      at: new Date().toISOString(),
+      ip,
+      clientId: String(meta.clientId || "").slice(0, 24) || "anon",
+      name: String(meta.studentName || "").trim().slice(0, 40) || "Без имени",
+      location,
+      device: parseDevice(request.headers.get("User-Agent")),
+      model,
+      theoryNum: Number(th.num) || 0,
+      theoryScore: parsed?.theory?.score ?? 0,
+      injection: Boolean(parsed?.theory?.injection_detected),
+      promptTokens,
+      completionTokens,
+      totalTokens,
+      costByn: Math.round(costByn * 100000) / 100000
+    });
 
     return new Response(JSON.stringify(parsed), { status: 200, headers });
   }

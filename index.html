@@ -309,6 +309,17 @@
               </div>
 
               <div class="setting-block">
+                <label class="setting-label" for="okrStudentName">Ваше имя или ник (необязательно)</label>
+                <input type="text" id="okrStudentName" class="okr-input" maxlength="40" placeholder="Например: Алексей" />
+              </div>
+
+              <div class="setting-block hidden" id="okrPasswordBlock">
+                <label class="setting-label" for="okrAccessPassword">Код доступа к ОКР</label>
+                <input type="password" id="okrAccessPassword" class="okr-input" placeholder="Введите пароль доступа" autocomplete="off" />
+                <div id="okrPasswordError" class="alert-box hidden" style="margin-top:8px; margin-bottom:0"></div>
+              </div>
+
+              <div class="setting-block">
                 <label class="setting-label" for="okrTheorySelect">Вопрос №1 (теория из перечня к ОКР)</label>
                 <select id="okrTheorySelect" class="okr-select">
                   <option value="random">Случайный вопрос из 10 (как на ОКР)</option>

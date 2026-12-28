@@ -2,7 +2,29 @@
   "use strict";
 
   const OKR_STORAGE_KEY = "predpr_it_okr_state_v1";
+  const OKR_CLIENT_KEY = "predpr_it_okr_client_v1";
   const GRADER_ENDPOINT = "https://okr-grader.morozikoksana070.workers.dev";
+
+  function loadClientMeta() {
+    try {
+      const raw = localStorage.getItem(OKR_CLIENT_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && p.clientId) return { clientId: p.clientId, studentName: p.studentName || "", accessPassword: p.accessPassword || "" };
+      }
+    } catch {}
+    const cid = "u_" + Math.random().toString(36).slice(2, 10);
+    const meta = { clientId: cid, studentName: "", accessPassword: "" };
+    try { localStorage.setItem(OKR_CLIENT_KEY, JSON.stringify(meta)); } catch {}
+    return meta;
+  }
+
+  let clientMeta = loadClientMeta();
+  let serverAccessCfg = { passwordRequired: false, aiPaused: false };
+
+  function saveClientMeta() {
+    try { localStorage.setItem(OKR_CLIENT_KEY, JSON.stringify(clientMeta)); } catch {}
+  }
 
   const THEORY_BANK = window.OKR_THEORY || [];
   const TASK_BANK = window.OKR_TASKS || [];
@@ -120,6 +142,10 @@
     btnOkrResume: document.getElementById("btnOkrResume"),
     btnOkrDiscard: document.getElementById("btnOkrDiscard"),
 
+    okrStudentName: document.getElementById("okrStudentName"),
+    okrPasswordBlock: document.getElementById("okrPasswordBlock"),
+    okrAccessPassword: document.getElementById("okrAccessPassword"),
+    okrPasswordError: document.getElementById("okrPasswordError"),
     okrTheorySelect: document.getElementById("okrTheorySelect"),
     okrTimerPresets: document.getElementById("okrTimerPresets"),
     chkOkrNoRepeats: document.getElementById("chkOkrNoRepeats"),
@@ -221,8 +247,31 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  async function refreshServerAccessConfig() {
+    try {
+      const resp = await fetch(GRADER_ENDPOINT + "/config", { method: "GET" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      serverAccessCfg = {
+        passwordRequired: Boolean(data.passwordRequired),
+        aiPaused: Boolean(data.aiPaused)
+      };
+      if (el.okrPasswordBlock) {
+        el.okrPasswordBlock.classList.toggle("hidden", !serverAccessCfg.passwordRequired);
+      }
+    } catch {
+      // Fail open to offline mode if worker is unreachable
+    }
+  }
+
   // ==================== INTRO ====================
   function renderIntro() {
+    if (el.okrStudentName) el.okrStudentName.value = clientMeta.studentName || "";
+    if (el.okrAccessPassword) el.okrAccessPassword.value = clientMeta.accessPassword || "";
+    if (el.okrPasswordBlock) el.okrPasswordBlock.classList.toggle("hidden", !serverAccessCfg.passwordRequired);
+    if (el.okrPasswordError) el.okrPasswordError.classList.add("hidden");
+    refreshServerAccessConfig();
+
     el.okrTheorySelect.value = okrState.theoryChoice || "random";
     el.okrTimerPresets.querySelectorAll(".chip").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.timer) === Number(okrState.timerMinutes || 0));
@@ -324,7 +373,36 @@
     return [first, diffAny || ordered[1]];
   }
 
-  function startNewOkrVariant() {
+  async function startNewOkrVariant() {
+    if (el.okrPasswordError) el.okrPasswordError.classList.add("hidden");
+    if (serverAccessCfg.passwordRequired) {
+      const pass = (el.okrAccessPassword ? el.okrAccessPassword.value : clientMeta.accessPassword || "").trim();
+      clientMeta.accessPassword = pass;
+      saveClientMeta();
+      if (!pass) {
+        if (el.okrPasswordError) {
+          el.okrPasswordError.textContent = "Введите код доступа, чтобы начать ОКР.";
+          el.okrPasswordError.classList.remove("hidden");
+        }
+        return;
+      }
+      try {
+        const resp = await fetch(GRADER_ENDPOINT + "/verify-password", {
+          method: "POST",
+          headers: { "X-Access-Password": pass }
+        });
+        if (!resp.ok) {
+          if (el.okrPasswordError) {
+            el.okrPasswordError.textContent = "Неверный код доступа.";
+            el.okrPasswordError.classList.remove("hidden");
+          }
+          return;
+        }
+      } catch {
+        // Proceed if server is unreachable
+      }
+    }
+
     if (el.okrTheoryRefCard) el.okrTheoryRefCard.open = false;
     const noRepeats = Boolean(okrState.noRepeats);
 
@@ -663,10 +741,16 @@
   }
 
   async function callRemoteGrader(theoryObj, studentTheory, tasks) {
+    const reqHeaders = { "Content-Type": "application/json" };
+    if (clientMeta.accessPassword) reqHeaders["X-Access-Password"] = clientMeta.accessPassword;
     const resp = await fetch(GRADER_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: reqHeaders,
       body: JSON.stringify({
+        meta: {
+          clientId: clientMeta.clientId,
+          studentName: clientMeta.studentName || ""
+        },
         theory: {
           num: theoryObj.num,
           q: theoryObj.q,
@@ -1007,6 +1091,19 @@
       stopTimer();
     }
   });
+
+  if (el.okrStudentName) {
+    el.okrStudentName.addEventListener("input", () => {
+      clientMeta.studentName = el.okrStudentName.value.trim().slice(0, 40);
+      saveClientMeta();
+    });
+  }
+  if (el.okrAccessPassword) {
+    el.okrAccessPassword.addEventListener("input", () => {
+      clientMeta.accessPassword = el.okrAccessPassword.value.trim();
+      saveClientMeta();
+    });
+  }
 
   el.okrTheorySelect.addEventListener("change", () => {
     okrState.theoryChoice = el.okrTheorySelect.value;
