@@ -324,55 +324,12 @@
                 </div>
               </div>
 
-              <details class="okr-ai-panel" id="okrAiPanel">
-                <summary class="okr-ai-summary">
-                  <span>🤖 ИИ-проверка DeepSeek (теория + любые формулы)</span>
-                  <span class="status-pill unseen" id="okrAiStatusBadge">Офлайн-режим</span>
-                </summary>
-                <div class="okr-ai-body">
-                  <label class="toggle-row" for="chkOkrUseAi" style="margin-bottom:10px">
-                    <span class="toggle-copy">
-                      <strong>Включить проверку через DeepSeek</strong>
-                      <small>Оценивает по смыслу (не 1-в-1), принимает любые обозначения формул, защищена от инъекций</small>
-                    </span>
-                    <span class="switch">
-                      <input type="checkbox" id="chkOkrUseAi" />
-                      <span class="slider"></span>
-                    </span>
-                  </label>
-
-                  <div class="okr-field" style="margin-bottom:10px">
-                    <label for="inputOkrProxyUrl">URL прокси-сервера (Cloudflare Worker — для всех друзей, без ввода ключа)</label>
-                    <input type="url" id="inputOkrProxyUrl" class="okr-input" placeholder="https://okr-grader.ваш-аккаунт.workers.dev" />
-                  </div>
-
-                  <div class="okr-step-inputs" style="margin-bottom:10px">
-                    <div class="okr-field">
-                      <label for="inputOkrBaseUrl">OpenAI-совместимый URL (по умолчанию aiai.by)</label>
-                      <input type="url" id="inputOkrBaseUrl" class="okr-input" placeholder="https://api.aiai.by/v1/chat/completions" />
-                    </div>
-                    <div class="okr-field">
-                      <label for="inputOkrModel">Модель</label>
-                      <input type="text" id="inputOkrModel" class="okr-input" placeholder="deepseek-chat" />
-                    </div>
-                  </div>
-
-                  <div class="okr-field">
-                    <label for="inputOkrApiKey">Или личный API Key (aiai.by / DeepSeek — хранится только в вашем браузере)</label>
-                    <input type="password" id="inputOkrApiKey" class="okr-input" placeholder="sk-..." autocomplete="off" />
-                  </div>
-                  <p class="muted" style="margin-top:8px; font-size:0.79rem">
-                    1 полная проверка ОКР на <code>deepseek-chat</code> (aiai.by) стоит ~0,25 коп. (10 BYN хватает на ~3 500–4 000 проверок). Пустой лист API не вызывает. Без ключа/прокси работает офлайн-проверка.
-                  </p>
-                </div>
-              </details>
-
               <div class="okr-rules-box">
-                <strong>Как проверяются ответы без сервера:</strong>
+                <strong>Как проверяются ответы:</strong>
                 <ul>
-                  <li><strong>Теория:</strong> проверяется объём (отписка &lt; 25 слов режет балл, полный объём от 50 слов) и наличие 5 ключевых смысловых блоков. В конце открывается эталонный ответ и можно скорректировать самопроверку по пунктам.</li>
-                  <li><strong>Тест (6 вопросов):</strong> 100% автопроверка, варианты ответа перемешиваются при каждом запуске.</li>
-                  <li><strong>2 задачи (из 20 в банке):</strong> проверяются все 3 требования — записанная формула, подстановка цифр из условия и точность итогового числа.</li>
+                  <li><strong>Теория:</strong> оценивается по смыслу (не дословно 1-в-1) и по объёму (отписка &lt; 25 слов режет балл, полный объём от 50 слов). В конце показывается эталонный ответ и разбор по пунктам.</li>
+                  <li><strong>Тест (6 вопросов):</strong> автоматическая проверка, варианты ответа перемешиваются при каждом запуске.</li>
+                  <li><strong>2 задачи (из 20 в банке):</strong> принимаются любые понятные обозначения формул; проверяются формула, подстановка цифр из условия и точность итогового числа.</li>
                 </ul>
               </div>
 
