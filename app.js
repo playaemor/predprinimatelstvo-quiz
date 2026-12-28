@@ -183,6 +183,7 @@
     statsMasteredPill: document.getElementById("statsMasteredPill"),
     btnHome: document.getElementById("btnHome"),
     tabSetup: document.getElementById("tabSetup"),
+    tabOkr: document.getElementById("tabOkr"),
     tabStats: document.getElementById("tabStats"),
     btnTheme: document.getElementById("btnTheme"),
     themeIcon: document.getElementById("themeIcon"),
@@ -190,6 +191,7 @@
     viewSetup: document.getElementById("viewSetup"),
     viewQuiz: document.getElementById("viewQuiz"),
     viewResults: document.getElementById("viewResults"),
+    viewOkr: document.getElementById("viewOkr"),
     viewStats: document.getElementById("viewStats"),
 
     resumeBanner: document.getElementById("resumeBanner"),
@@ -300,18 +302,28 @@
     el.viewSetup.classList.toggle("active", viewName === "setup");
     el.viewQuiz.classList.toggle("active", viewName === "quiz");
     el.viewResults.classList.toggle("active", viewName === "results");
+    if (el.viewOkr) el.viewOkr.classList.toggle("active", viewName === "okr");
     el.viewStats.classList.toggle("active", viewName === "stats");
 
     el.tabSetup.classList.toggle("active", viewName === "setup" || viewName === "quiz" || viewName === "results");
+    if (el.tabOkr) el.tabOkr.classList.toggle("active", viewName === "okr");
     el.tabStats.classList.toggle("active", viewName === "stats");
 
     if (viewName === "setup") renderSetup();
     if (viewName === "quiz") renderQuizQuestion();
     if (viewName === "results") renderResults();
     if (viewName === "stats") renderStats();
+    document.dispatchEvent(new CustomEvent("app:viewchange", { detail: { view: viewName } }));
 
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+
+  window.QuizApp = {
+    showView,
+    openConfirmModal,
+    getAllQuestions: () => ALL_QUESTIONS,
+    getTopicMap: () => TOPIC_MAP
+  };
 
   function updateHeaderCounters() {
     const c = getOverallCounts();
@@ -1034,6 +1046,7 @@
 
   el.btnHome.addEventListener("click", () => showView("setup"));
   el.tabSetup.addEventListener("click", () => showView("setup"));
+  if (el.tabOkr) el.tabOkr.addEventListener("click", () => showView("okr"));
   el.tabStats.addEventListener("click", () => showView("stats"));
 
   el.btnResumeQuiz.addEventListener("click", () => {

@@ -21,6 +21,7 @@
 
         <nav class="nav-tabs" aria-label="Разделы">
           <button type="button" class="nav-tab active" data-view="setup" id="tabSetup">Тест</button>
+          <button type="button" class="nav-tab" data-view="okr" id="tabOkr">ОКР</button>
           <button type="button" class="nav-tab" data-view="stats" id="tabStats">
             Статистика
             <span class="nav-pill" id="statsMasteredPill">0%</span>
@@ -262,6 +263,256 @@
         </div>
       </section>
 
+      <!-- ==================== VIEW: OKR SIMULATOR ==================== -->
+      <section id="viewOkr" class="view" aria-label="Имитация ОКР">
+        <!-- Sub-view 1: Intro & Settings -->
+        <div id="okrIntro">
+          <div id="okrResumeBanner" class="resume-banner hidden">
+            <div class="resume-info">
+              <strong>Есть незавершённый вариант ОКР</strong>
+              <span id="okrResumeMeta">В процессе</span>
+            </div>
+            <div class="resume-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btnOkrResume">Продолжить</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnOkrDiscard">Отменить</button>
+            </div>
+          </div>
+
+          <div class="hero-strip">
+            <div class="hero-copy">
+              <h1>Имитация ОКР по предпринимательству</h1>
+              <p>Полная структура реальной контрольной: 1 развёрнутый вопрос теории (из перечня к ОКР), 6 тестовых вопросов с перемешанными вариантами и 2 расчётные задачи с проверкой формулы, подстановки цифр и результата.</p>
+            </div>
+            <div class="hero-kpis">
+              <div class="mini-kpi">
+                <span class="mini-kpi-val">3 б.</span>
+                <span class="mini-kpi-lbl">1 теория</span>
+              </div>
+              <div class="mini-kpi">
+                <span class="mini-kpi-val">3 б.</span>
+                <span class="mini-kpi-lbl">6 тестов</span>
+              </div>
+              <div class="mini-kpi">
+                <span class="mini-kpi-val">4 б.</span>
+                <span class="mini-kpi-lbl">2 задачи</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setup-grid">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Настройки варианта ОКР</h2>
+                  <p class="muted">Оценка выставляется по 10-балльной шкале с разбором всех частей</p>
+                </div>
+              </div>
+
+              <div class="setting-block">
+                <label class="setting-label" for="okrTheorySelect">Вопрос №1 (теория из перечня к ОКР)</label>
+                <select id="okrTheorySelect" class="okr-select">
+                  <option value="random">Случайный вопрос из 10 (как на ОКР)</option>
+                </select>
+              </div>
+
+              <div class="setting-block">
+                <label class="setting-label">Таймер экзамена</label>
+                <div class="preset-row" id="okrTimerPresets">
+                  <button type="button" class="chip active" data-timer="0">Без таймера</button>
+                  <button type="button" class="chip" data-timer="45">45 минут</button>
+                  <button type="button" class="chip" data-timer="60">60 минут</button>
+                </div>
+              </div>
+
+              <details class="okr-ai-panel" id="okrAiPanel">
+                <summary class="okr-ai-summary">
+                  <span>🤖 ИИ-проверка DeepSeek (теория + любые формулы)</span>
+                  <span class="status-pill unseen" id="okrAiStatusBadge">Офлайн-режим</span>
+                </summary>
+                <div class="okr-ai-body">
+                  <label class="toggle-row" for="chkOkrUseAi" style="margin-bottom:10px">
+                    <span class="toggle-copy">
+                      <strong>Включить проверку через DeepSeek</strong>
+                      <small>Оценивает по смыслу (не 1-в-1), принимает любые обозначения формул, защищена от инъекций</small>
+                    </span>
+                    <span class="switch">
+                      <input type="checkbox" id="chkOkrUseAi" />
+                      <span class="slider"></span>
+                    </span>
+                  </label>
+
+                  <div class="okr-field" style="margin-bottom:10px">
+                    <label for="inputOkrProxyUrl">URL прокси-сервера (Cloudflare Worker — для всех друзей, без ввода ключа)</label>
+                    <input type="url" id="inputOkrProxyUrl" class="okr-input" placeholder="https://okr-grader.ваш-аккаунт.workers.dev" />
+                  </div>
+
+                  <div class="okr-step-inputs" style="margin-bottom:10px">
+                    <div class="okr-field">
+                      <label for="inputOkrBaseUrl">OpenAI-совместимый URL (по умолчанию aiai.by)</label>
+                      <input type="url" id="inputOkrBaseUrl" class="okr-input" placeholder="https://api.aiai.by/v1/chat/completions" />
+                    </div>
+                    <div class="okr-field">
+                      <label for="inputOkrModel">Модель</label>
+                      <input type="text" id="inputOkrModel" class="okr-input" placeholder="deepseek-chat" />
+                    </div>
+                  </div>
+
+                  <div class="okr-field">
+                    <label for="inputOkrApiKey">Или личный API Key (aiai.by / DeepSeek — хранится только в вашем браузере)</label>
+                    <input type="password" id="inputOkrApiKey" class="okr-input" placeholder="sk-..." autocomplete="off" />
+                  </div>
+                  <p class="muted" style="margin-top:8px; font-size:0.79rem">
+                    1 полная проверка ОКР на <code>deepseek-chat</code> (aiai.by) стоит ~0,25 коп. (10 BYN хватает на ~3 500–4 000 проверок). Пустой лист API не вызывает. Без ключа/прокси работает офлайн-проверка.
+                  </p>
+                </div>
+              </details>
+
+              <div class="okr-rules-box">
+                <strong>Как проверяются ответы без сервера:</strong>
+                <ul>
+                  <li><strong>Теория:</strong> проверяется объём (отписка &lt; 25 слов режет балл, полный объём от 50 слов) и наличие 5 ключевых смысловых блоков. В конце открывается эталонный ответ и можно скорректировать самопроверку по пунктам.</li>
+                  <li><strong>Тест (6 вопросов):</strong> 100% автопроверка, варианты ответа перемешиваются при каждом запуске.</li>
+                  <li><strong>2 задачи (из 20 в банке):</strong> проверяются все 3 требования — записанная формула, подстановка цифр из условия и точность итогового числа.</li>
+                </ul>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-lg btn-block" id="btnStartOkr">
+                Начать новый вариант ОКР
+              </button>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>История попыток ОКР</h2>
+                  <p class="muted" id="okrHistoryMeta">Пройдено вариантов: 0</p>
+                </div>
+                <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnClearOkrHistory">Очистить</button>
+              </div>
+              <div id="okrHistoryList" class="history-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 2: Active OKR Paper -->
+        <div id="okrWork" class="hidden">
+          <div class="okr-sticky-bar">
+            <div class="okr-sticky-top">
+              <button type="button" class="btn btn-ghost btn-sm" id="btnOkrExit">← Выйти</button>
+              <div class="okr-part-pills">
+                <a href="#okrPart1" class="meta-pill okr-jump">1. Теория</a>
+                <a href="#okrPart2" class="meta-pill okr-jump">2. Тест (6)</a>
+                <a href="#okrPart3" class="meta-pill okr-jump">3. Задачи (2)</a>
+              </div>
+              <span class="meta-pill meta-pill-mode hidden" id="okrTimerDisplay">45:00</span>
+            </div>
+          </div>
+
+          <!-- Part 1: Theory -->
+          <div class="card okr-section" id="okrPart1">
+            <div class="card-head">
+              <div>
+                <span class="topic-tag">Часть 1 · Теория · до 3 баллов</span>
+                <h2 id="okrTheoryTitle" style="margin-top:8px">Теоретический вопрос</h2>
+              </div>
+            </div>
+            <p class="okr-theory-question" id="okrTheoryQuestion"></p>
+            <textarea
+              id="okrTheoryInput"
+              class="okr-textarea"
+              rows="9"
+              placeholder="Напишите развёрнутый ответ своими словами, как на листе ОКР: определения, признаки, формулы, особенности в ИТ..."
+            ></textarea>
+            <div class="okr-word-bar">
+              <span id="okrWordCount" class="muted">Слов: 0 · Символов: 0</span>
+              <span id="okrVolumeBadge" class="status-pill err">Слишком мало (нужно от 50 слов)</span>
+            </div>
+          </div>
+
+          <!-- Part 2: 6 Test Questions -->
+          <div class="card okr-section" id="okrPart2">
+            <div class="card-head">
+              <div>
+                <span class="topic-tag">Часть 2 · Тест (6 вопросов) · до 3 баллов</span>
+                <h2 style="margin-top:8px">Тестовые задания</h2>
+                <p class="muted">Варианты перемешаны случайно. Без подсказок — разбор будет после сдачи ОКР.</p>
+              </div>
+              <span class="meta-pill" id="okrTestProgress">Отвечено: 0 / 6</span>
+            </div>
+            <div id="okrTestList" class="okr-test-list"></div>
+          </div>
+
+          <!-- Part 3: 2 Problems -->
+          <div class="card okr-section" id="okrPart3">
+            <div class="card-head">
+              <div>
+                <span class="topic-tag">Часть 3 · 2 задачи · до 4 баллов</span>
+                <h2 style="margin-top:8px">Расчётные задачи</h2>
+                <p class="muted">В каждом шаге обязательно запишите <strong>формулу с подстановкой цифр</strong> и <strong>итоговый результат</strong>.</p>
+              </div>
+            </div>
+            <div id="okrTasksList" class="okr-tasks-list"></div>
+          </div>
+
+          <div class="okr-submit-bar">
+            <div id="okrGradingBanner" class="alert-box hidden"></div>
+            <button type="button" class="btn btn-primary btn-lg btn-block" id="btnSubmitOkr">
+              Сдать ОКР на проверку
+            </button>
+          </div>
+        </div>
+
+        <!-- Sub-view 3: OKR Results & Self-check calibration -->
+        <div id="okrResult" class="hidden">
+          <div class="card results-hero">
+            <div class="score-ring" id="okrGradeRing">
+              <span class="score-pct" id="okrGradeNum">0</span>
+              <small class="score-frac" id="okrGradeRaw">0,0 / 10 б.</small>
+            </div>
+            <div class="results-summary">
+              <h2 id="okrResultHeadline">Результат ОКР</h2>
+              <p class="muted" id="okrResultBreakdown"></p>
+              <div class="results-actions">
+                <button type="button" class="btn btn-primary" id="btnOkrNewVariant">Новый вариант ОКР</button>
+                <button type="button" class="btn btn-ghost" id="btnOkrBackIntro">В меню ОКР</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Разбор Части 1: Теория</h3>
+                <p class="muted" id="okrResTheoryMeta"></p>
+              </div>
+              <span class="meta-pill" id="okrResTheoryScore">0 / 3 б.</span>
+            </div>
+            <div id="okrResTheoryBody"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Разбор Части 2: Тест (6 вопросов)</h3>
+              </div>
+              <span class="meta-pill" id="okrResTestScore">0 / 3 б.</span>
+            </div>
+            <div id="okrResTestBody" class="review-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Разбор Части 3: 2 расчётные задачи</h3>
+                <p class="muted">Проверка по 3 критериям на каждый шаг: формула, подстановка цифр, итоговый результат</p>
+              </div>
+              <span class="meta-pill" id="okrResTasksScore">0 / 4 б.</span>
+            </div>
+            <div id="okrResTasksBody" class="okr-res-tasks"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== VIEW: STATS ==================== -->
       <section id="viewStats" class="view" aria-label="Статистика">
         <div class="stats-head">
@@ -359,6 +610,9 @@
   <script src="data/q07.js"></script>
   <script src="data/q08.js"></script>
   <script src="data/q09.js"></script>
+  <script src="data/okr_theory.js"></script>
+  <script src="data/okr_tasks.js"></script>
   <script src="app.js"></script>
+  <script src="okr.js"></script>
 </body>
 </html>
