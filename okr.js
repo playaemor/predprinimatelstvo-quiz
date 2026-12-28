@@ -102,6 +102,8 @@
     okrHistoryMeta: document.getElementById("okrHistoryMeta"),
     btnClearOkrHistory: document.getElementById("btnClearOkrHistory"),
     okrHistoryList: document.getElementById("okrHistoryList"),
+    okrTheoryRefCard: document.getElementById("okrTheoryRefCard"),
+    okrTheoryRefList: document.getElementById("okrTheoryRefList"),
 
     btnOkrExit: document.getElementById("btnOkrExit"),
     okrTimerDisplay: document.getElementById("okrTimerDisplay"),
@@ -141,6 +143,39 @@
     opt.textContent = `№${th.num}. ${shortQ}`;
     el.okrTheorySelect.appendChild(opt);
   });
+
+  // Render collapsed reference answers for all 10 theory questions (intro-only)
+  if (el.okrTheoryRefList) {
+    el.okrTheoryRefList.innerHTML = THEORY_BANK.map(
+      (th) => `
+        <details class="okr-ref-item">
+          <summary class="okr-ref-item-summary">
+            <span class="topic-tag">Вопрос №${th.num}</span>
+            <span class="okr-ref-item-q">${escapeHtml(th.q)}</span>
+          </summary>
+          <div class="okr-ref-item-body">
+            <div class="okr-ref-points">
+              <strong>Обязательные пункты для полного балла:</strong>
+              <ul>
+                ${th.criteria.map((c) => `<li>${escapeHtml(c.label)}</li>`).join("")}
+              </ul>
+            </div>
+            <div class="okr-model-box">
+              <strong>Эталонный ответ:</strong>
+              <pre>${escapeHtml(th.modelAnswer)}</pre>
+            </div>
+          </div>
+        </details>
+      `
+    ).join("");
+  }
+
+  if (el.okrTheoryRefCard) {
+    el.okrTheoryRefCard.addEventListener("toggle", () => {
+      const pill = el.okrTheoryRefCard.querySelector(".okr-ref-toggle-pill");
+      if (pill) pill.textContent = el.okrTheoryRefCard.open ? "Свернуть" : "Открыть";
+    });
+  }
 
   function isAiReady() {
     return Boolean(GRADER_ENDPOINT);
@@ -228,6 +263,7 @@
   }
 
   function startNewOkrVariant() {
+    if (el.okrTheoryRefCard) el.okrTheoryRefCard.open = false;
     let chosenTheory;
     if (okrState.theoryChoice && okrState.theoryChoice !== "random") {
       chosenTheory = THEORY_BANK.find((t) => t.id === okrState.theoryChoice) || THEORY_BANK[0];

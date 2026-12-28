@@ -1819,3 +1819,87 @@ button, input, select {
   background: var(--danger-soft);
   border-color: color-mix(in srgb, var(--danger) 45%, transparent);
 }
+
+/* Collapsed Theory Reference Card (Intro-only) */
+.okr-ref-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.okr-ref-summary {
+  list-style: none;
+  padding: 18px 20px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.okr-ref-summary::-webkit-details-marker {
+  display: none;
+}
+
+.okr-ref-summary h2 {
+  margin: 0 0 4px;
+  font-size: 1.06rem;
+}
+
+.okr-ref-list {
+  padding: 0 20px 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.okr-ref-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+
+.okr-ref-item-summary {
+  list-style: none;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.okr-ref-item-summary::-webkit-details-marker {
+  display: none;
+}
+
+.okr-ref-item-q {
+  font-weight: 600;
+  font-size: 0.93rem;
+  line-height: 1.4;
+  flex: 1;
+}
+
+.okr-ref-item-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.okr-ref-points {
+  font-size: 0.87rem;
+}
+
+.okr-ref-points ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+}
+
+.okr-ref-points li {
+  margin-bottom: 4px;
+}
