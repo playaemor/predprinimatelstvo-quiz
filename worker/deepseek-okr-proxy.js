@@ -396,18 +396,32 @@ export default {
     const criteriaArr = Array.isArray(th.criteria) ? th.criteria.slice(0, 8) : [];
     const criteriaList = criteriaArr.map((c, i) => `${i + 1}. ${String(c).slice(0, 220)}`).join("\n");
 
-    const tasksText = tasks
-      .map((t, ti) => {
-        const stepsTxt = (Array.isArray(t.steps) ? t.steps.slice(0, 6) : [])
-          .map(
-            (s, si) =>
-              `  Шаг ${si + 1} (${String(s.label || "").slice(0, 140)}): эталон [${String(s.formula || "").slice(0, 180)}], точный верный ответ [${s.answer} ${String(s.unit || "").slice(0, 20)}]. ` +
-              `<student_step>запись="${String(s.userFormula || "").slice(0, 260)}"; ответ="${String(s.userValue || "").slice(0, 60)}"</student_step>`
-          )
-          .join("\n");
-        return `ЗАДАЧА ${ti + 1}: ${String(t.condition || "").slice(0, 800)}\n${stepsTxt}`;
-      })
-      .join("\n\n");
+    // Отправляем в ИИ только те шаги задач, где студент действительно что-то написал (экономит ~50% токенов!)
+    const nonEmptyTaskSpecs = [];
+    tasks.forEach((t, ti) => {
+      const filledSteps = [];
+      (Array.isArray(t.steps) ? t.steps.slice(0, 6) : []).forEach((s, si) => {
+        const hasF = Boolean(String(s.userFormula || "").trim());
+        const hasV = Boolean(String(s.userValue || "").trim());
+        if (hasF || hasV) filledSteps.push({ s, si });
+      });
+      if (filledSteps.length > 0) nonEmptyTaskSpecs.push({ t, ti, filledSteps });
+    });
+
+    const tasksText = nonEmptyTaskSpecs.length
+      ? nonEmptyTaskSpecs
+          .map(({ t, ti, filledSteps }) => {
+            const stepsTxt = filledSteps
+              .map(
+                ({ s, si }) =>
+                  `  Шаг ${si + 1} (step_index=${si}, ${String(s.label || "").slice(0, 140)}): эталон [${String(s.formula || "").slice(0, 180)}], точный верный ответ [${s.answer} ${String(s.unit || "").slice(0, 20)}]. ` +
+                  `<student_step>запись="${String(s.userFormula || "").slice(0, 260)}"; ответ="${String(s.userValue || "").slice(0, 60)}"</student_step>`
+              )
+              .join("\n");
+            return `ЗАДАЧА ${ti + 1} (task_index=${ti}): ${String(t.condition || "").slice(0, 800)}\n${stepsTxt}`;
+          })
+          .join("\n\n")
+      : "(Студент не заполнял расчётные задачи — верни \"tasks\": [] без лишнего текста.)";
 
     const userPrompt =
       `ЧАСТЬ 1 — ВОПРОС ТЕОРИИ:\n${String(th.q).slice(0, 400)}\n\n` +
