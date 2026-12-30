@@ -21,6 +21,8 @@ const MODEL_PRICING_BYN = {
   "deepseek-chat": { in: 1.11, out: 4.42 },
   "deepseek-v3.2": { in: 1.2, out: 2.32 },
   "deepseek-v3.2-exp": { in: 1.16, out: 1.76 },
+  "gemini-2.5-flash-lite": { in: 0.43, out: 1.72 },
+  "gpt-4.1-nano": { in: 0.445, out: 1.78 },
   "default": { in: 1.11, out: 4.42 }
 };
 
@@ -97,6 +99,64 @@ function parseDevice(ua) {
   if (/macintosh|mac os/i.test(s)) return "macOS";
   if (/linux/i.test(s)) return "Linux";
   return "Другое";
+}
+
+function extractJsonObject(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const unwrapped = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    return JSON.parse(unwrapped);
+  } catch {
+    const start = unwrapped.indexOf("{");
+    const end = unwrapped.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(unwrapped.slice(start, end + 1));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+async function callUpstreamAi(baseUrl, apiKey, model, userPrompt) {
+  const payload = {
+    model,
+    temperature: 0.1,
+    max_tokens: 1800,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: userPrompt }
+    ]
+  };
+  // Отключаем долгое размышление у v4-flash, чтобы не сжигать лимит на reasoning_content
+  if (/deepseek-v4/i.test(model)) {
+    payload.reasoning = { effort: "none" };
+  }
+
+  const resp = await fetch(baseUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (!resp.ok) {
+    return { ok: false, status: resp.status, error: `AI HTTP ${resp.status}` };
+  }
+
+  const json = await resp.json().catch(() => null);
+  const content = json?.choices?.[0]?.message?.content;
+  const parsed = extractJsonObject(content);
+  if (!parsed) {
+    return { ok: false, status: 502, error: content ? "Invalid JSON from AI" : "Empty AI response", usage: json?.usage };
+  }
+  return { ok: true, parsed, usage: json?.usage, model };
 }
 
 function estimateCostByn(model, promptTok, completionTok) {
@@ -358,43 +418,23 @@ export default {
       `ЧАСТЬ 3 — 2 ЗАДАЧИ:\n${tasksText}`;
 
     const baseUrl = env.AI_BASE_URL || "https://api.aiai.by/v1/chat/completions";
-    const model = env.AI_MODEL || "deepseek-chat";
+    const primaryModel = env.AI_MODEL || "deepseek-v4-flash";
+    const fallbackModel = env.AI_FALLBACK_MODEL || (primaryModel === "gemini-2.5-flash-lite" ? "deepseek-chat" : "gemini-2.5-flash-lite");
 
-    const dsResp = await fetch(baseUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.1,
-        max_tokens: 800,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: userPrompt }
-        ]
-      })
-    });
-
-    if (!dsResp.ok) {
-      console.log(JSON.stringify({ event: "upstream_error", status: dsResp.status }));
-      return new Response(JSON.stringify({ error: `AI HTTP ${dsResp.status}` }), { status: 502, headers });
+    let aiCall = await callUpstreamAi(baseUrl, apiKey, primaryModel, userPrompt);
+    if (!aiCall.ok && fallbackModel && fallbackModel !== primaryModel) {
+      console.log(JSON.stringify({ event: "primary_failed_fallback", primaryModel, fallbackModel, err: aiCall.error }));
+      aiCall = await callUpstreamAi(baseUrl, apiKey, fallbackModel, userPrompt);
     }
 
-    const dsJson = await dsResp.json();
-    const content = dsJson?.choices?.[0]?.message?.content;
-    if (!content) {
-      return new Response(JSON.stringify({ error: "Empty AI response" }), { status: 502, headers });
+    if (!aiCall.ok) {
+      console.log(JSON.stringify({ event: "upstream_error", err: aiCall.error }));
+      return new Response(JSON.stringify({ error: aiCall.error || "AI unavailable" }), { status: 502, headers });
     }
 
-    let parsed;
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      return new Response(JSON.stringify({ error: "Invalid JSON from AI" }), { status: 502, headers });
-    }
+    const parsed = aiCall.parsed;
+    const usedModel = aiCall.model;
+    const dsJson = { usage: aiCall.usage };
 
     // Анти-галлюцинационная пост-проверка
     if (parsed && parsed.theory) {
@@ -439,7 +479,7 @@ export default {
     const promptTokens = Number(dsJson?.usage?.prompt_tokens) || 0;
     const completionTokens = Number(dsJson?.usage?.completion_tokens) || 0;
     const totalTokens = Number(dsJson?.usage?.total_tokens) || promptTokens + completionTokens;
-    const costByn = estimateCostByn(model, promptTokens, completionTokens);
+    const costByn = estimateCostByn(usedModel, promptTokens, completionTokens);
     const cf = request.cf || {};
     const location = [cf.country, cf.city].filter(Boolean).join(", ") || "—";
 
@@ -450,7 +490,7 @@ export default {
       name: String(meta.studentName || "").trim().slice(0, 40) || "Без имени",
       location,
       device: parseDevice(request.headers.get("User-Agent")),
-      model,
+      model: usedModel,
       theoryNum: Number(th.num) || 0,
       theoryScore: parsed?.theory?.score ?? 0,
       injection: Boolean(parsed?.theory?.injection_detected),
