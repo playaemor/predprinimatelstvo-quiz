@@ -1288,5 +1288,12 @@
     recalcResultAfterRubricToggle();
   });
 
+  document.addEventListener("app:progressimported", () => {
+    okrState = loadOkrState();
+    clientMeta = loadClientMeta();
+    lastOkrResult = null;
+    renderIntro();
+  });
+
   renderIntro();
 })();

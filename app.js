@@ -27,7 +27,7 @@
         selectedTopics: TOPICS.map((t) => t.id),
         countMode: "20", // "10" | "20" | "30" | "50" | "100" | "all" | "custom"
         customCount: 20,
-        types: { single: true, multi: true, calc: true },
+        types: { single: true, multi: true },
         feedbackMode: "immediate", // "immediate" | "end"
         noRepeats: false
       },
@@ -135,6 +135,7 @@
     const noRepeats = options.noRepeats !== undefined ? options.noRepeats : state.settings.noRepeats;
 
     return ALL_QUESTIONS.filter((q) => {
+      if (q.type === "calc") return false; // Расчётные задачи вынесены во вкладку «Задачи»
       if (!topicSet.has(q.topic)) return false;
       if (!types[q.type]) return false;
       if (noRepeats && getQuestionStatus(q.id) === "mastered") return false;
@@ -142,8 +143,22 @@
     });
   }
 
-  function getAllWrongQuestions() {
-    return ALL_QUESTIONS.filter((q) => getQuestionStatus(q.id) === "wrong");
+  function getAllWrongQuestions(filterFn = null) {
+    return ALL_QUESTIONS.filter((q) => getQuestionStatus(q.id) === "wrong" && (!filterFn || filterFn(q)));
+  }
+
+  function getTheoryCounts() {
+    let mastered = 0;
+    let wrong = 0;
+    let total = 0;
+    ALL_QUESTIONS.forEach((q) => {
+      if (q.type === "calc") return;
+      total++;
+      const status = getQuestionStatus(q.id);
+      if (status === "mastered") mastered++;
+      else if (status === "wrong") wrong++;
+    });
+    return { total, mastered, wrong };
   }
 
   function getOverallCounts() {
@@ -183,12 +198,14 @@
     statsMasteredPill: document.getElementById("statsMasteredPill"),
     btnHome: document.getElementById("btnHome"),
     tabSetup: document.getElementById("tabSetup"),
+    tabTasks: document.getElementById("tabTasks"),
     tabOkr: document.getElementById("tabOkr"),
     tabStats: document.getElementById("tabStats"),
     btnTheme: document.getElementById("btnTheme"),
     themeIcon: document.getElementById("themeIcon"),
 
     viewSetup: document.getElementById("viewSetup"),
+    viewTasks: document.getElementById("viewTasks"),
     viewQuiz: document.getElementById("viewQuiz"),
     viewResults: document.getElementById("viewResults"),
     viewOkr: document.getElementById("viewOkr"),
@@ -212,7 +229,6 @@
     poolAvailableBadge: document.getElementById("poolAvailableBadge"),
     chkTypeSingle: document.getElementById("chkTypeSingle"),
     chkTypeMulti: document.getElementById("chkTypeMulti"),
-    chkTypeCalc: document.getElementById("chkTypeCalc"),
     chkNoRepeats: document.getElementById("chkNoRepeats"),
     setupAlert: document.getElementById("setupAlert"),
     btnStartQuiz: document.getElementById("btnStartQuiz"),
@@ -296,16 +312,20 @@
 
   // ==================== NAVIGATION ====================
   let currentView = "setup";
+  let lastQuizSource = "setup";
 
   function showView(viewName) {
     currentView = viewName;
     el.viewSetup.classList.toggle("active", viewName === "setup");
+    if (el.viewTasks) el.viewTasks.classList.toggle("active", viewName === "tasks");
     el.viewQuiz.classList.toggle("active", viewName === "quiz");
     el.viewResults.classList.toggle("active", viewName === "results");
     if (el.viewOkr) el.viewOkr.classList.toggle("active", viewName === "okr");
     el.viewStats.classList.toggle("active", viewName === "stats");
 
-    el.tabSetup.classList.toggle("active", viewName === "setup" || viewName === "quiz" || viewName === "results");
+    const activeSource = (viewName === "quiz" || viewName === "results") ? lastQuizSource : viewName;
+    el.tabSetup.classList.toggle("active", activeSource === "setup");
+    if (el.tabTasks) el.tabTasks.classList.toggle("active", activeSource === "tasks");
     if (el.tabOkr) el.tabOkr.classList.toggle("active", viewName === "okr");
     el.tabStats.classList.toggle("active", viewName === "stats");
 
@@ -318,11 +338,24 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  function reloadStateFromStorage() {
+    state = loadState();
+    lastCompletedSession = null;
+    updateHeaderCounters();
+    if (currentView === "setup") renderSetup();
+    if (currentView === "stats") renderStats();
+  }
+
   window.QuizApp = {
     showView,
     openConfirmModal,
+    startQuizWithQuestions,
+    getQuestionStatus,
     getAllQuestions: () => ALL_QUESTIONS,
-    getTopicMap: () => TOPIC_MAP
+    getTopics: () => TOPICS,
+    getTopicMap: () => TOPIC_MAP,
+    getBanks: () => BANKS,
+    reloadStateFromStorage
   };
 
   function updateHeaderCounters() {
@@ -335,10 +368,10 @@
   // ==================== SETUP VIEW ====================
   function renderSetup() {
     updateHeaderCounters();
-    const overall = getOverallCounts();
-    el.setupMastered.textContent = overall.mastered;
-    el.setupWrong.textContent = overall.wrong;
-    el.setupTotal.textContent = overall.total;
+    const thCounts = getTheoryCounts();
+    el.setupMastered.textContent = thCounts.mastered;
+    el.setupWrong.textContent = thCounts.wrong;
+    el.setupTotal.textContent = thCounts.total;
 
     // Resume banner
     if (state.activeSession && state.activeSession.items && state.activeSession.items.length > 0) {
@@ -351,12 +384,12 @@
       el.resumeBanner.classList.add("hidden");
     }
 
-    // Topic checkboxes
+    // Topic checkboxes (theory only)
     const selectedSet = getSelectedTopicSet();
     el.topicsSelectionMeta.textContent = `Выбрано тем: ${selectedSet.size} из ${TOPICS.length}`;
 
     el.topicsList.innerHTML = TOPICS.map((topic) => {
-      const qs = BANKS[topic.id] || [];
+      const qs = (BANKS[topic.id] || []).filter((q) => q.type !== "calc");
       let mastered = 0;
       let wrong = 0;
       let avail = 0;
@@ -392,7 +425,6 @@
     // Sync controls
     el.chkTypeSingle.checked = state.settings.types.single;
     el.chkTypeMulti.checked = state.settings.types.multi;
-    el.chkTypeCalc.checked = state.settings.types.calc;
     el.chkNoRepeats.checked = state.settings.noRepeats;
 
     document.querySelectorAll('input[name="feedbackMode"]').forEach((radio) => {
@@ -413,7 +445,7 @@
 
     // Desired count & Start button state
     const requested = getRequestedQuestionCount(pool.length);
-    const anyTypeSelected = state.settings.types.single || state.settings.types.multi || state.settings.types.calc;
+    const anyTypeSelected = state.settings.types.single || state.settings.types.multi;
 
     if (selectedSet.size === 0) {
       showSetupAlert("Выберите хотя бы одну тему, чтобы начать тест.");
@@ -439,8 +471,8 @@
       el.btnStartQuiz.textContent = `Начать тест (${requested} ${pluralQuestions(requested)})`;
     }
 
-    // Drill mistakes button
-    const wrongList = getAllWrongQuestions();
+    // Drill mistakes button (theory mistakes)
+    const wrongList = getAllWrongQuestions((q) => q.type !== "calc");
     if (wrongList.length > 0) {
       el.drillMistakesCount.textContent = wrongList.length;
       el.btnDrillMistakes.classList.remove("hidden");
@@ -503,15 +535,17 @@
     };
   }
 
-  function startQuizWithQuestions(questionList, metaLabel) {
+  function startQuizWithQuestions(questionList, metaLabel, opts = {}) {
     if (!questionList.length) return;
     const picked = shuffle(questionList);
+    lastQuizSource = opts.source || "setup";
     state.activeSession = {
       id: "run_" + Date.now(),
       startedAt: new Date().toISOString(),
       startedMs: Date.now(),
-      feedbackMode: state.settings.feedbackMode,
-      noRepeats: state.settings.noRepeats,
+      feedbackMode: opts.feedbackMode || state.settings.feedbackMode,
+      noRepeats: opts.noRepeats !== undefined ? opts.noRepeats : state.settings.noRepeats,
+      source: lastQuizSource,
       metaLabel: metaLabel || "",
       topicIds: Array.from(new Set(picked.map((q) => q.topic))).sort((a, b) => a - b),
       currentIndex: 0,
@@ -1046,6 +1080,7 @@
 
   el.btnHome.addEventListener("click", () => showView("setup"));
   el.tabSetup.addEventListener("click", () => showView("setup"));
+  if (el.tabTasks) el.tabTasks.addEventListener("click", () => showView("tasks"));
   if (el.tabOkr) el.tabOkr.addEventListener("click", () => showView("okr"));
   el.tabStats.addEventListener("click", () => showView("stats"));
 
@@ -1107,9 +1142,9 @@
 
   [
     [el.chkTypeSingle, "single"],
-    [el.chkTypeMulti, "multi"],
-    [el.chkTypeCalc, "calc"]
+    [el.chkTypeMulti, "multi"]
   ].forEach(([checkbox, key]) => {
+    if (!checkbox) return;
     checkbox.addEventListener("change", () => {
       state.settings.types[key] = checkbox.checked;
       saveState();
@@ -1133,7 +1168,10 @@
   });
 
   el.btnStartQuiz.addEventListener("click", startConfiguredQuiz);
-  el.btnDrillMistakes.addEventListener("click", () => startMistakesDrill());
+  el.btnDrillMistakes.addEventListener("click", () => {
+    const list = getAllWrongQuestions((q) => q.type !== "calc");
+    if (list.length) startQuizWithQuestions(list, "Отработка ошибок по теории", { source: "setup" });
+  });
   el.btnStatsDrillMistakes.addEventListener("click", () => startMistakesDrill());
 
   const triggerFullReset = () => {
@@ -1149,7 +1187,7 @@
   el.btnResetAllStats.addEventListener("click", triggerFullReset);
 
   el.btnExitQuiz.addEventListener("click", () => {
-    showView("setup");
+    showView(lastQuizSource === "tasks" ? "tasks" : "setup");
   });
 
   el.optionsList.addEventListener("click", (e) => {
@@ -1190,13 +1228,20 @@
   });
 
   // Results buttons
-  el.btnNewSameSettings.addEventListener("click", startConfiguredQuiz);
+  el.btnNewSameSettings.addEventListener("click", () => {
+    if (lastCompletedSession && lastCompletedSession.source === "tasks") {
+      document.dispatchEvent(new CustomEvent("app:restarttasks"));
+    } else {
+      startConfiguredQuiz();
+    }
+  });
   el.btnRetryWrongRun.addEventListener("click", () => {
     if (!lastCompletedSession) return;
     const ids = lastCompletedSession.items.filter((it) => !it.isCorrect).map((it) => it.id);
-    startMistakesDrill(ids);
+    const list = ids.map((id) => QUESTION_MAP.get(id)).filter(Boolean);
+    if (list.length) startQuizWithQuestions(list, "Отработка ошибок", { source: lastCompletedSession.source || "setup" });
   });
-  el.btnResultsToSetup.addEventListener("click", () => showView("setup"));
+  el.btnResultsToSetup.addEventListener("click", () => showView(lastQuizSource === "tasks" ? "tasks" : "setup"));
   el.btnResultsToStats.addEventListener("click", () => showView("stats"));
 
   el.btnReviewAll.addEventListener("click", () => {

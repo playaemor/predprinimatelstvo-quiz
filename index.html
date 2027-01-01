@@ -21,6 +21,7 @@
 
         <nav class="nav-tabs" aria-label="Разделы">
           <button type="button" class="nav-tab active" data-view="setup" id="tabSetup">Тест</button>
+          <button type="button" class="nav-tab" data-view="tasks" id="tabTasks">Задачи</button>
           <button type="button" class="nav-tab" data-view="okr" id="tabOkr">ОКР</button>
           <button type="button" class="nav-tab" data-view="stats" id="tabStats">
             Статистика
@@ -50,8 +51,8 @@
 
         <div class="hero-strip">
           <div class="hero-copy">
-            <h1>Тренировка к контрольной</h1>
-            <p>Выбирай нужные темы, количество вопросов и режим проверки. Без подсказок — варианты ответов и вопросы перемешиваются каждый раз.</p>
+            <h1>Тест по теории (9 тем)</h1>
+            <p>Теоретические вопросы без подсказок — расчётные задачи и примеры их решений вынесены на отдельную вкладку «Задачи».</p>
           </div>
           <div class="hero-kpis">
             <div class="mini-kpi">
@@ -64,7 +65,7 @@
             </div>
             <div class="mini-kpi">
               <span class="mini-kpi-val" id="setupTotal">0</span>
-              <span class="mini-kpi-lbl">Всего в базе</span>
+              <span class="mini-kpi-lbl">Теории в базе</span>
             </div>
           </div>
         </div>
@@ -119,10 +120,6 @@
                   <input type="checkbox" id="chkTypeMulti" checked />
                   <span>Несколько ответов</span>
                 </label>
-                <label class="check-pill">
-                  <input type="checkbox" id="chkTypeCalc" checked />
-                  <span>Задачи</span>
-                </label>
               </div>
             </div>
 
@@ -176,6 +173,127 @@
               </button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: TASKS (EXAMPLES + CALC TRAINER) ==================== -->
+      <section id="viewTasks" class="view" aria-label="Задачи и примеры решений">
+        <div class="hero-strip">
+          <div class="hero-copy">
+            <h1>Задачи и примеры решений</h1>
+            <p>Сначала разбери пошаговые примеры всех 17 типов задач (формула → подстановка → ответ), затем отработай расчётные задачи в тренажёре и переходи к ОКР.</p>
+          </div>
+          <div class="hero-kpis">
+            <div class="mini-kpi">
+              <span class="mini-kpi-val" id="tasksMastered">0</span>
+              <span class="mini-kpi-lbl">Решено верно</span>
+            </div>
+            <div class="mini-kpi mini-kpi-warn">
+              <span class="mini-kpi-val" id="tasksWrong">0</span>
+              <span class="mini-kpi-lbl">Ошибок</span>
+            </div>
+            <div class="mini-kpi">
+              <span class="mini-kpi-val" id="tasksTotal">41</span>
+              <span class="mini-kpi-lbl">Задач в базе</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Part 1: Calc Trainer -->
+        <div class="setup-grid">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>1. Темы расчётных задач</h2>
+                <p class="muted" id="tasksTopicsMeta">Выбрано тем: 7 из 7</p>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnTasksSelectAll">Все</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnTasksDeselectAll">Снять</button>
+              </div>
+            </div>
+            <div class="topics-list" id="tasksTopicsList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>2. Тренажёр задач</h2>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label">Количество задач</label>
+              <div class="preset-row" id="tasksCountPresets">
+                <button type="button" class="chip" data-tcount="5">5</button>
+                <button type="button" class="chip active" data-tcount="10">10</button>
+                <button type="button" class="chip" data-tcount="20">20</button>
+                <button type="button" class="chip" data-tcount="all">Все</button>
+              </div>
+              <div class="custom-count-row">
+                <label for="inputTasksCount" class="muted">Своё число:</label>
+                <input type="number" id="inputTasksCount" min="1" max="100" value="10" inputmode="numeric" />
+                <span class="pool-badge" id="tasksPoolBadge">Доступно: 41</span>
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label">Показ правильности ответа</label>
+              <div class="segmented" role="radiogroup" aria-label="Режим показа ошибок в задачах">
+                <label class="seg-option">
+                  <input type="radio" name="tasksFeedbackMode" value="immediate" checked />
+                  <span>
+                    <strong>Сразу после ответа</strong>
+                    <small>Показать формулу и расчёт</small>
+                  </span>
+                </label>
+                <label class="seg-option">
+                  <input type="radio" name="tasksFeedbackMode" value="end" />
+                  <span>
+                    <strong>Только в конце</strong>
+                    <small>Проверка без разбора по ходу</small>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <label class="toggle-row" for="chkTasksNoRepeats">
+                <span class="toggle-copy">
+                  <strong>Без повторов</strong>
+                  <small>Верно решённые задачи исключаются из следующих прогонов; ошибочные возвращаются</small>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="chkTasksNoRepeats" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div id="tasksAlert" class="alert-box hidden"></div>
+
+            <div class="start-actions">
+              <button type="button" class="btn btn-primary btn-lg btn-block" id="btnStartTasks">
+                Начать тренировку задач
+              </button>
+              <button type="button" class="btn btn-warn btn-block hidden" id="btnDrillTaskMistakes">
+                Отработать ошибки в задачах (<span id="drillTaskMistakesCount">0</span>)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Part 2: Worked Examples Library (17 types) -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>📚 Примеры решения всех типов задач к ОКР (20 разборов)</h2>
+              <p class="muted">Формула → подстановка цифр → итоговый ответ и частые ловушки</p>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn btn-ghost btn-sm" id="btnExpandAllExamples">Раскрыть все</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnCollapseAllExamples">Свернуть все</button>
+            </div>
+          </div>
+          <div id="taskExamplesContainer" class="examples-list"></div>
         </div>
       </section>
 
@@ -546,6 +664,36 @@
 
         <div class="card">
           <div class="card-head">
+            <div>
+              <h2>Перенос прогресса между устройствами</h2>
+              <p class="muted">Сохраните весь прогресс (тесты, задачи, режим без повторов, историю и разборы ОКР) в файл или перенесите коротким кодом на телефон / ПК</p>
+            </div>
+          </div>
+          <div class="sync-grid">
+            <div class="sync-box">
+              <strong>Через файл (.json) — полная копия</strong>
+              <p class="muted" style="margin:4px 0 12px">Включает всю статистику, все 270 вопросов и полные разборы прошлых ОКР.</p>
+              <div class="btn-group">
+                <button type="button" class="btn btn-primary btn-sm" id="btnExportFile">Скачать файл прогресса</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnImportFileTrigger">Загрузить из файла</button>
+                <input type="file" id="inputImportFile" accept=".json,application/json" class="hidden" />
+              </div>
+            </div>
+            <div class="sync-box">
+              <strong>Через текст / код (удобно через Telegram)</strong>
+              <p class="muted" style="margin:4px 0 10px">Скопируйте код, перешлите себе и вставьте на другом устройстве.</p>
+              <div class="btn-group" style="margin-bottom:8px">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnCopySyncCode">Скопировать код переноса</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnApplySyncCode">Восстановить из кода</button>
+              </div>
+              <textarea id="inputSyncCode" class="okr-input sync-textarea" rows="2" placeholder="Вставьте сюда скопированный код переноса..."></textarea>
+            </div>
+          </div>
+          <div id="syncStatusBox" class="alert-box hidden" style="margin-top:12px; margin-bottom:0"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
             <h2>Прогресс по темам</h2>
             <p class="muted">Можно сбросить статистику отдельной темы</p>
           </div>
@@ -607,7 +755,9 @@
   <script src="data/q09.js"></script>
   <script src="data/okr_theory.js"></script>
   <script src="data/okr_tasks.js"></script>
+  <script src="data/task_examples.js"></script>
   <script src="app.js"></script>
+  <script src="tasks_and_sync.js"></script>
   <script src="okr.js"></script>
 </body>
 </html>
